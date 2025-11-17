@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Student Dashboard</title>
+  <script>
+    function decode(token){ try{ const b=token.split('.')[0]; return JSON.parse(atob(b.replace(/-/g,'+').replace(/_/g,'/')));}catch{return null;} }
+    (function ensure(){ const t=localStorage.getItem('sms_token'); if(!t){ location.href='/login'; return; } const u=decode(t); if(!u){ localStorage.removeItem('sms_token'); location.href='/login'; }})();
+  </script>
+</head>
+<body>
+<h1>Student Dashboard</h1>
+<div>
+  <span id="who"></span>
+  <button id="logout">Logout</button>
+</div>
+<hr/>
+<div>
+  <h2>Profile</h2>
+  <input id="studentId" placeholder="enter roll number" />
+  <button id="load">Load</button>
+  <div id="profile"></div>
+</div>
+<hr/>
+<div>
+  <h2>Attendance</h2>
+  <div id="attendance"></div>
+</div>
+<hr/>
+<div>
+  <h2>Grades</h2>
+  <div id="grades"></div>
+</div>
+<hr/>
+<div>
+  <h2>Request Update</h2>
+  <input id="field" placeholder="field (name/email/rollNo)" />
+  <input id="newValue" placeholder="new value" />
+  <button id="submitUpdate">Submit</button>
+</div>
+<script>
+function token(){ return localStorage.getItem('sms_token'); }
+function headers(){ return { 'Content-Type':'application/json', 'Authorization':'Bearer '+token() }; }
+function decode(t){ try{ const b=t.split('.')[0]; return JSON.parse(atob(b.replace(/-/g,'+').replace(/_/g,'/')));}catch{return null;} }
+const current = decode(token());
+
+document.getElementById('who').textContent = 'Logged in as: '+current.username;
+document.getElementById('logout').onclick = ()=>{ localStorage.removeItem('sms_token'); location.href='/login'; };
+
+async function load(){
+  const id = document.getElementById('studentId').value.trim(); if(!id) return alert('enter roll number');
+  const prof = await fetch(`/api/students/${encodeURIComponent(id)}`, { headers: headers() }).then(r=> r.ok ? r.json() : null);
+  document.getElementById('profile').textContent = prof ? JSON.stringify(prof) : 'Not found';
+  const att = await fetch(`/api/attendance/${encodeURIComponent(id)}`, { headers: headers() }).then(r=>r.json());
+  document.getElementById('attendance').textContent = JSON.stringify(att);
+  const grd = await fetch(`/api/grades/${encodeURIComponent(id)}`, { headers: headers() }).then(r=>r.json());
+  document.getElementById('grades').textContent = JSON.stringify(grd);
+}
+
+document.getElementById('load').onclick = load;
+document.getElementById('submitUpdate').onclick = async ()=>{
+  const studentId = document.getElementById('studentId').value.trim();
+  const field = document.getElementById('field').value.trim();
+  const newValue = document.getElementById('newValue').value.trim();
+  if(!studentId||!field) return alert('missing');
+  const r = await fetch('/api/updates/submit', { method:'POST', headers: headers(), body: JSON.stringify({ studentId, field, newValue }) });
+  if(!r.ok){ alert(await r.text()); return; }
+  alert('Update request submitted');
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Admin Dashboard - Library</title>
+  <script>
+    function decodeToken(token){
+      try{ const body = token.split('.')[0]; return JSON.parse(atob(body.replace(/-/g,'+').replace(/_/g,'/'))); }catch{ return null; }
+    }
+    (function ensureAdmin(){
+      const token = localStorage.getItem('token');
+      if(!token){ location.href = '/login'; return; }
+      const u = decodeToken(token);
+      if(!u){ localStorage.removeItem('token'); location.href = '/login'; return; }
+      if(u.role !== 'admin'){ location.href = '/'; return; }
+    })();
+  </script>
+  </head>
+<body>
+  <h1>Admin Dashboard</h1>
+  <div>
+    <span id="who"></span>
+    <button id="logout">Logout</button>
+  </div>
+  <div>
+    <h2>Add Book</h2>
+    <input id="title" placeholder="title" />
+    <input id="author" placeholder="author" />
+    <input id="total" type="number" placeholder="total" />
+    <button id="addBook">Add</button>
+  </div>
+  <hr/>
+  <div>
+    <h2>Books</h2>
+    <button id="refreshBooks">Refresh</button>
+    <div id="books"></div>
+  </div>
+  <hr/>
+  <div>
+    <h2>Pending Requests</h2>
+    <button id="refreshReq">Refresh</button>
+    <div id="requests"></div>
+  </div>
+  <hr/>
+  <div>
+    <h2>Overdue</h2>
+    <button id="refreshOverdue">Refresh</button>
+    <div id="overdue"></div>
+  </div>
+
+<script>
+function token(){ return localStorage.getItem('token'); }
+function authHeaders(){ return { 'Content-Type':'application/json', 'Authorization': 'Bearer '+token() }; }
+function decodeToken(token){
+  try{ const body = token.split('.')[0]; return JSON.parse(atob(body.replace(/-/g,'+').replace(/_/g,'/'))); }catch{ return null; }
+}
+
+const currentUser = decodeToken(token());
+document.getElementById('who').textContent = 'Logged in as: '+currentUser.username+' (admin)';
+document.getElementById('logout').onclick = ()=>{ localStorage.removeItem('token'); location.href = '/login'; };
+
+async function fetchJSON(url, opts){
+  const r = await fetch(url, {headers: authHeaders(), ...opts});
+  if(!r.ok){
+    const t = await r.text();
+    throw new Error(t||r.statusText);
+  }
+  return r.json();
+}
+
+function el(tag, text){ const e = document.createElement(tag); if(text) e.textContent = text; return e; }
+
+async function addBook(){
+  const title = document.getElementById('title').value.trim();
+  const author = document.getElementById('author').value.trim();
+  const total = Number(document.getElementById('total').value);
+  if(!title||!author||Number.isNaN(total)) return alert('fill all');
+  try{
+    await fetchJSON('/api/books',{method:'POST', body: JSON.stringify({title, author, total})});
+    await refreshBooks();
+  }catch(err){ alert(err.message); }
+}
+
+async function refreshBooks(){
+  const r = await fetch('/api/books');
+  const books = await r.json();
+  const c = document.getElementById('books');
+  c.innerHTML='';
+  books.forEach(b=>{
+    const row = el('div');
+    const info = el('span', `${b.title} by ${b.author} — total ${b.total}, available ${b.available}`);
+    const editBtn = el('button','Edit');
+    editBtn.onclick = async ()=>{
+      const nt = prompt('New title', b.title) ?? b.title;
+      const na = prompt('New author', b.author) ?? b.author;
+      const ntt = Number(prompt('New total', b.total));
+      if(Number.isNaN(ntt)) return;
+      try{ await fetchJSON(`/api/books/${b.id}`,{method:'PUT', body: JSON.stringify({title:nt, author:na, total:ntt})}); await refreshBooks(); }catch(err){ alert(err.message); }
+    };
+    const delBtn = el('button','Delete');
+    delBtn.onclick = async ()=>{
+      if(!confirm('Delete?')) return;
+      try{ await fetchJSON(`/api/books/${b.id}`,{method:'DELETE'}); await refreshBooks(); }catch(err){ alert(err.message); }
+    };
+    row.append(info, editBtn, delBtn);
+    c.append(row);
+  });
+}
+
+async function refreshRequests(){
+  const reqs = await fetchJSON('/api/requests');
+  const c = document.getElementById('requests');
+  c.innerHTML='';
+  reqs
+    .filter(r=>r.status==='pending')
+    .forEach(r=>{
+      const book = r.book? `${r.book.title} by ${r.book.author}`: r.bookId;
+      const row = el('div');
+      row.append(el('span', `${r.type.toUpperCase()} - ${book} - user: ${r.user}`));
+      const approve = el('button','Approve');
+      approve.onclick = async ()=>{ try{ await fetchJSON(`/api/requests/${r.id}/approve`,{method:'POST'}); await refreshRequests(); await refreshBooks(); }catch(err){ alert(err.message); } };
+      const reject = el('button','Reject');
+      reject.onclick = async ()=>{ try{ await fetchJSON(`/api/requests/${r.id}/reject`,{method:'POST'}); await refreshRequests(); }catch(err){ alert(err.message); } };
+      row.append(approve, reject);
+      c.append(row);
+    });
+}
+
+async function refreshOverdue(){
+  const items = await fetchJSON('/api/overdue');
+  const c = document.getElementById('overdue');
+  c.innerHTML='';
+  items.forEach(r=>{
+    const book = r.book? `${r.book.title} by ${r.book.author}`: r.bookId;
+    const row = el('div');
+    row.append(el('span', `${book} — user: ${r.user} — due: ${r.dueAt}`));
+    c.append(row);
+  });
+}
+
+document.getElementById('addBook').onclick = addBook;
+document.getElementById('refreshBooks').onclick = refreshBooks;
+document.getElementById('refreshReq').onclick = refreshRequests;
+document.getElementById('refreshOverdue').onclick = refreshOverdue;
+
+refreshBooks();
+refreshRequests();
+refreshOverdue();
+</script>
+</body>
+</html>

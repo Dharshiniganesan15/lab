@@ -1,0 +1,16 @@
+[
+  {
+    "id": "book_bko4xy9v",
+    "title": "harry potter",
+    "author": "rk",
+    "total": 10,
+    "available": 9
+  },
+  {
+    "id": "book_xceq4ubb",
+    "title": "harry potter - chamber of secrets",
+    "author": "rk",
+    "total": 10,
+    "available": 9
+  }
+]

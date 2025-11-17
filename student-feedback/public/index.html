@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Feedback - User</title>
+  <script>
+    function decode(t){ try{ const b=t.split('.')[0]; return JSON.parse(atob(b.replace(/-/g,'+').replace(/_/g,'/')));}catch{return null;} }
+    (function ensure(){ const t=localStorage.getItem('sf_token'); if(!t){ location.href='/login'; return; } const u=decode(t); if(!u){ localStorage.removeItem('sf_token'); location.href='/login'; }})();
+  </script>
+</head>
+<body>
+<h1>Feedback - User</h1>
+<div>
+  <span id="who"></span>
+  <button id="logout">Logout</button>
+</div>
+<hr/>
+<div>
+  <h2>Submit Feedback</h2>
+  <input id="course" placeholder="course" />
+  <input id="teacher" placeholder="teacher" />
+  <input id="rating" type="number" placeholder="rating 1-5" />
+  <input id="comment" placeholder="comment (optional)" />
+  <button id="submit">Submit</button>
+</div>
+<hr/>
+<div>
+  <h2>My Feedback</h2>
+  <button id="refresh">Refresh</button>
+  <div id="list"></div>
+</div>
+<script>
+function token(){ return localStorage.getItem('sf_token'); }
+function headers(){ return { 'Content-Type':'application/json', 'Authorization':'Bearer '+token() }; }
+function decode(t){ try{ const b=t.split('.')[0]; return JSON.parse(atob(b.replace(/-/g,'+').replace(/_/g,'/')));}catch{return null;} }
+const current = decode(token());
+
+document.getElementById('who').textContent = 'Logged in as: '+current.username;
+document.getElementById('logout').onclick = ()=>{ localStorage.removeItem('sf_token'); location.href='/login'; };
+
+async function submit(){
+  const course = document.getElementById('course').value.trim();
+  const teacher = document.getElementById('teacher').value.trim();
+  const rating = Number(document.getElementById('rating').value);
+  const comment = document.getElementById('comment').value.trim();
+  if(!course||!teacher||Number.isNaN(rating)) return alert('missing');
+  const r = await fetch('/api/feedback', { method:'POST', headers: headers(), body: JSON.stringify({ course, teacher, rating, comment }) });
+  if(!r.ok) return alert(await r.text());
+  await refresh();
+}
+async function refresh(){
+  const r = await fetch('/api/feedback/me', { headers: headers() });
+  const list = await r.json();
+  const c = document.getElementById('list'); c.innerHTML='';
+  list.forEach(f=>{
+    const div = document.createElement('div');
+    div.textContent = `${f.createdAt} | ${f.course} | ${f.teacher} | rating: ${f.rating} | ${f.comment||''}`;
+    c.append(div);
+  });
+}
+
+document.getElementById('submit').onclick = submit;
+document.getElementById('refresh').onclick = refresh;
+refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Admin Dashboard - Student Mgmt</title>
+  <script>
+    function decode(t){ try{ const b=t.split('.')[0]; return JSON.parse(atob(b.replace(/-/g,'+').replace(/_/g,'/')));}catch{return null;} }
+    (function ensure(){ const t=localStorage.getItem('sms_token'); if(!t){ location.href='/login'; return; } const u=decode(t); if(!u||u.role!=='admin'){ location.href='/'; }})();
+  </script>
+</head>
+<body>
+<h1>Admin Dashboard</h1>
+<div>
+  <span id="who"></span>
+  <button id="logout">Logout</button>
+</div>
+<hr/>
+<div>
+  <h2>Students</h2>
+  <input id="name" placeholder="name" />
+  <input id="email" placeholder="email" />
+  <input id="roll" placeholder="rollNo" />
+  <button id="add">Add</button>
+  <button id="refreshStudents">Refresh</button>
+  <div id="students"></div>
+</div>
+<hr/>
+<div>
+  <h2>Attendance</h2>
+  <input id="date" placeholder="YYYY-MM-DD" />
+  <button id="markAttendance">Mark All Absent (demo)</button>
+</div>
+<hr/>
+<div>
+  <h2>Grades</h2>
+  <input id="g_student" placeholder="roll number" />
+  <input id="g_subject" placeholder="subject" />
+  <input id="g_score" type="number" placeholder="score" />
+  <button id="setGrade">Set</button>
+</div>
+<hr/>
+<div>
+  <h2>Update Requests</h2>
+  <button id="refreshUpdates">Refresh</button>
+  <div id="updates"></div>
+</div>
+<hr/>
+<div>
+  <h2>Reports Summary</h2>
+  <button id="getSummary">Get</button>
+  <pre id="summary"></pre>
+</div>
+<script>
+function token(){ return localStorage.getItem('sms_token'); }
+function headers(){ return { 'Content-Type':'application/json', 'Authorization':'Bearer '+token() }; }
+function decode(t){ try{ const b=t.split('.')[0]; return JSON.parse(atob(b.replace(/-/g,'+').replace(/_/g,'/')));}catch{return null;} }
+const current = decode(token());
+
+document.getElementById('who').textContent = 'Logged in as: '+current.username+' (admin)';
+document.getElementById('logout').onclick = ()=>{ localStorage.removeItem('sms_token'); location.href='/login'; };
+
+function el(tag, text){ const e=document.createElement(tag); if(text) e.textContent=text; return e; }
+
+async function add(){
+  const name=document.getElementById('name').value.trim();
+  const email=document.getElementById('email').value.trim();
+  const rollNo=document.getElementById('roll').value.trim();
+  if(!name||!email||!rollNo) return alert('fill all');
+  const r = await fetch('/api/students', { method:'POST', headers: headers(), body: JSON.stringify({ name, email, rollNo }) });
+  if(!r.ok) return alert(await r.text());
+  await refreshStudents();
+}
+async function refreshStudents(){
+  const r = await fetch('/api/students', { headers: headers() });
+  const list = await r.json();
+  const c = document.getElementById('students'); c.innerHTML='';
+  list.forEach(s=>{
+    const row = el('div');
+    row.append(el('span', `${s.id} - ${s.name} (${s.rollNo}) ${s.email} `));
+    const edit = el('button','Edit');
+    edit.onclick = async ()=>{
+      const nn = prompt('name', s.name) ?? s.name; const ne = prompt('email', s.email) ?? s.email; const nr = prompt('rollNo', s.rollNo) ?? s.rollNo;
+      const rr = await fetch(`/api/students/${s.id}`, { method:'PUT', headers: headers(), body: JSON.stringify({ name:nn, email:ne, rollNo:nr }) });
+      if(!rr.ok) return alert(await rr.text()); await refreshStudents();
+    };
+    const del = el('button','Delete');
+    del.onclick = async ()=>{ if(!confirm('Delete?')) return; const rr = await fetch(`/api/students/${s.id}`, { method:'DELETE', headers: headers() }); if(!rr.ok) return alert(await rr.text()); await refreshStudents(); };
+    row.append(edit, del); c.append(row);
+  });
+}
+
+async function markAttendance(){
+  const date = document.getElementById('date').value.trim(); if(!date) return alert('date');
+  const r = await fetch('/api/students', { headers: headers() }); const list = await r.json();
+  const records = list.map(s=> ({ studentId: s.id, status: 'absent' }));
+  const rr = await fetch('/api/attendance/mark', { method:'POST', headers: headers(), body: JSON.stringify({ date, records }) });
+  if(!rr.ok) return alert(await rr.text()); alert('Marked for '+records.length+' students');
+}
+
+async function setGrade(){
+  const studentId=document.getElementById('g_student').value.trim();
+  const subject=document.getElementById('g_subject').value.trim();
+  const score=Number(document.getElementById('g_score').value);
+  if(!studentId||!subject||Number.isNaN(score)) return alert('missing');
+  const r = await fetch('/api/grades/set', { method:'POST', headers: headers(), body: JSON.stringify({ studentId, subject, score }) });
+  if(!r.ok) return alert(await r.text()); alert('Set');
+}
+
+async function refreshUpdates(){
+  const r = await fetch('/api/updates', { headers: headers() }); const list = await r.json();
+  const c = document.getElementById('updates'); c.innerHTML='';
+  list.filter(u=>u.status==='pending').forEach(u=>{
+    const row = el('div');
+    row.append(el('span', `${u.id} - student (roll):${u.studentId} - ${u.field} -> ${u.newValue}`));
+    const ap = el('button','Approve'); ap.onclick = async ()=>{ const rr = await fetch(`/api/updates/${u.id}/approve`, { method:'POST', headers: headers() }); if(!rr.ok) return alert(await rr.text()); refreshUpdates(); refreshStudents(); };
+    const rj = el('button','Reject'); rj.onclick = async ()=>{ const rr = await fetch(`/api/updates/${u.id}/reject`, { method:'POST', headers: headers() }); if(!rr.ok) return alert(await rr.text()); refreshUpdates(); };
+    row.append(ap, rj); c.append(row);
+  });
+}
+
+async function getSummary(){
+  const r = await fetch('/api/reports/summary', { headers: headers() });
+  if(!r.ok) return alert(await r.text());
+  document.getElementById('summary').textContent = JSON.stringify(await r.json(), null, 2);
+}
+
+document.getElementById('who').textContent && refreshStudents();
+document.getElementById('add').onclick = add;
+document.getElementById('refreshStudents').onclick = refreshStudents;
+document.getElementById('markAttendance').onclick = markAttendance;
+document.getElementById('setGrade').onclick = setGrade;
+document.getElementById('refreshUpdates').onclick = refreshUpdates;
+document.getElementById('getSummary').onclick = getSummary;
+</script>
+</body>
+</html>

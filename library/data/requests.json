@@ -1,0 +1,26 @@
+[
+  {
+    "id": "req_1nhujrko",
+    "type": "borrow",
+    "user": "dharsh@123gmail.com",
+    "bookId": "book_bko4xy9v",
+    "status": "approved",
+    "createdAt": "2025-10-30T14:00:21.129Z",
+    "days": 14,
+    "issuedAt": "2025-10-30T14:01:33.936Z",
+    "dueAt": "2025-11-13T14:01:33.936Z",
+    "returnedAt": null
+  },
+  {
+    "id": "req_k3l6742j",
+    "type": "borrow",
+    "user": "dharsh@123gmail.com",
+    "bookId": "book_xceq4ubb",
+    "status": "approved",
+    "createdAt": "2025-10-30T14:02:22.554Z",
+    "days": 14,
+    "issuedAt": "2025-10-30T14:02:39.336Z",
+    "dueAt": "2025-11-13T14:02:39.336Z",
+    "returnedAt": null
+  }
+]

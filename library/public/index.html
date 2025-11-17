@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>User Dashboard - Library</title>
+  <script>
+    // simple token decode for display
+    function decodeToken(token){
+      try{ const body = token.split('.')[0]; return JSON.parse(atob(body.replace(/-/g,'+').replace(/_/g,'/'))); }catch{ return null; }
+    }
+    (function ensureAuth(){
+      const token = localStorage.getItem('token');
+      if(!token){ location.href = '/login'; return; }
+      const u = decodeToken(token);
+      if(!u){ localStorage.removeItem('token'); location.href = '/login'; }
+    })();
+  </script>
+  </head>
+<body>
+  <h1>User Dashboard</h1>
+  <div>
+    <span id="who"></span>
+    <button id="logout">Logout</button>
+  </div>
+  <hr/>
+  <div>
+    <h2>Search Books</h2>
+    <input id="q" placeholder="search title or author" />
+    <button id="searchBtn">Search</button>
+    <div id="books"></div>
+  </div>
+  <hr/>
+  <div>
+    <h2>Your History</h2>
+    <div id="history"></div>
+  </div>
+
+<script>
+function token(){ return localStorage.getItem('token'); }
+function authHeaders(){ return { 'Content-Type':'application/json', 'Authorization': 'Bearer '+token() }; }
+function decodeToken(token){
+  try{ const body = token.split('.')[0]; return JSON.parse(atob(body.replace(/-/g,'+').replace(/_/g,'/'))); }catch{ return null; }
+}
+
+const currentUser = decodeToken(token());
+document.getElementById('who').textContent = 'Logged in as: '+currentUser.username;
+document.getElementById('logout').onclick = ()=>{ localStorage.removeItem('token'); location.href = '/login'; };
+
+async function fetchJSON(url, opts){
+  const r = await fetch(url, {headers: authHeaders(), ...opts});
+  if(!r.ok){
+    const t = await r.text();
+    throw new Error(t||r.statusText);
+  }
+  return r.json();
+}
+
+function el(tag, text){ const e = document.createElement(tag); if(text) e.textContent = text; return e; }
+
+async function searchBooks(){
+  const q = document.getElementById('q').value.trim();
+  // books endpoint doesn't require auth but send header anyway
+  const r = await fetch('/api/books'+(q?`?search=${encodeURIComponent(q)}`:''));
+  const books = await r.json();
+  renderBooks(books);
+}
+
+function renderBooks(books){
+  const c = document.getElementById('books');
+  c.innerHTML = '';
+  books.forEach(b=>{
+    const row = el('div');
+    row.append(el('span', `${b.title} by ${b.author} — total ${b.total}, available ${b.available} `));
+    const borrowBtn = el('button', 'Request Borrow');
+    borrowBtn.onclick = async ()=>{
+      try{
+        await fetchJSON('/api/requests/borrow',{method:'POST', body: JSON.stringify({ bookId:b.id })});
+        alert('Borrow request submitted');
+      }catch(err){ alert(err.message); }
+    };
+    const returnBtn = el('button', 'Request Return');
+    returnBtn.onclick = async ()=>{
+      try{
+        await fetchJSON('/api/requests/return',{method:'POST', body: JSON.stringify({ bookId:b.id })});
+        alert('Return request submitted');
+      }catch(err){ alert(err.message); }
+    };
+    row.append(borrowBtn, returnBtn);
+    c.append(row);
+  });
+}
+
+async function loadHistory(){
+  const u = currentUser.username;
+  const items = await fetch(`/api/history/${encodeURIComponent(u)}`);
+  const data = await items.json();
+  const c = document.getElementById('history');
+  c.innerHTML = '';
+  data.sort((a,b)=> (a.createdAt||'').localeCompare(b.createdAt||''));
+  data.forEach(r=>{
+    const row = el('div');
+    const book = r.book? `${r.book.title} by ${r.book.author}`: r.bookId;
+    let info = `${r.type.toUpperCase()} - ${book} - status: ${r.status}`;
+    if(r.issuedAt) info += `, issued: ${r.issuedAt}`;
+    if(r.dueAt) info += `, due: ${r.dueAt}`;
+    if(r.returnedAt) info += `, returned: ${r.returnedAt}`;
+    row.append(el('span', info));
+    c.append(row);
+  });
+}
+
+document.getElementById('searchBtn').onclick = searchBooks;
+loadHistory();
+</script>
+</body>
+</html>

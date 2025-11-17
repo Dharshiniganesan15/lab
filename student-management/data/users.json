@@ -1,0 +1,20 @@
+[
+  {
+    "id": "user_04uikieb",
+    "username": "admin@company.com",
+    "passwordHash": "e86f78a8a3caf0b60d8e74e5942aa6d86dc150cd3c03338aef25b7d2d7e3acc7",
+    "role": "admin"
+  },
+  {
+    "id": "user_hzoipvaf",
+    "username": "nithi@hh.com",
+    "passwordHash": "17af3a246af7fb5cce6cd56b061391d45f7ff5f212db596047b9a6aacf2c627b",
+    "role": "user"
+  },
+  {
+    "id": "user_v2i4p42h",
+    "username": "dharshiniganesan1515@gmail.com",
+    "passwordHash": "d29d843c314661d9dd9437ca8c8e61ac2309ead89512a24c34186e45dd2fafdd",
+    "role": "user"
+  }
+]
